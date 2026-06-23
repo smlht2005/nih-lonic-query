@@ -1,0 +1,61 @@
+ /callback + Pre-request Script;查詢結果會印在伺服器日誌([DRY_RUN] reply ...)。=> more detail how to do
+
+● 完整步驟如下。分三部分:建立 Postman 請求 → Pre-request Script 算簽章 → 看伺服器日誌的回覆。
+
+  ---
+  A. 建立 Postman 請求
+
+  1. 新開一個 request,方法選 POST,網址:
+  http://127.0.0.1:8099/callback
+  2. 切到 Body 分頁 → 選 raw → 右邊下拉選 JSON,貼上:
+  {"events":[{"type":"message","replyToken":"test-reply-token","message":{"type":"text","text":"06001C"}}]}
+  ▎ 想測別的就改 text 的值:2750-8(LOINC)、glucose(關鍵字)。
+  3. 切到 Headers 分頁,加兩列:
+
+  | Key              | Value            |
+  |------------------|------------------|
+  | Content-Type     | application/json |
+  | X-Line-Signature | {{lineSig}}      |
+
+  ▎ {{lineSig}} 是變數,值由下一步的 script 算出來自動填入。
+
+  ---
+  B. Pre-request Script(關鍵:算 HMAC 簽章)
+
+  切到 Pre-request Script 分頁(新版 Postman 叫 Scripts → Pre-request),貼上:
+
+  const secret = "test-secret";              // = 啟動伺服器時的 LINE_CHANNEL_SECRET
+  const body = pm.request.body.raw;          // 取「即將送出的原始 body 字串」
+  const sig = CryptoJS.HmacSHA256(body, secret).toString(CryptoJS.enc.Base64);
+  pm.collectionVariables.set("lineSig", sig); // 寫入變數，供 header {{lineSig}} 使用
+  console.log("X-Line-Signature =", sig);     // 在 Postman Console 也看得到
+
+  運作原理:LINE 規定 X-Line-Signature = base64(HMAC-SHA256(channel_secret, 原始body位元組))。這段 script 在每次送出前,用同一把 test-secret 對
+  body 算出簽章,塞進 {{lineSig}},讓伺服器端驗章通過。CryptoJS 是 Postman 內建,不用安裝。
+
+  ⚠️ 常見地雷:
+  - body 內容不要含 Postman 變數(如 {{x}}),否則 script 取到的字串與實際送出的不一致 → 簽章對不上 → 收到 400。
+  - secret 必須與伺服器一致(目前是 test-secret)。
+
+  ---
+  C. 送出 & 看結果
+
+  按 Send 後:
+  - Postman 這邊:回應是 200 OK(純文字 OK)。⚠️ 查詢結果不在這裡——因為真實 LINE 流程是伺服器拿 replyToken 非同步回覆,不是同步回傳給呼叫方。
+  - 驗證簽章有效:如果故意把 secret 改錯,或改了 body 卻沒重算,會收到 400 invalid signature。
+  - 查詢結果在伺服器日誌:DRY_RUN 模式下,組好的回覆會印成這樣一行:
+  INFO:loinc_query.line:[DRY_RUN] reply token=test-reply-token payload={"replyToken":"...","messages":[{"type":"text","text":"健保碼 06001C
+  對應：..."}]}
+
+  怎麼看那行日誌?
+
+  目前伺服器是我在背景幫你跑的,日誌寫在暫存檔。你送出後跟我說一聲,我幫你把日誌那行撈出來(會是正確中文)。
+
+  或者你想自己看即時日誌,可以改成自己開一個終端機跑伺服器(我先把背景那台停掉避免搶 port):
+  $env:LINE_CHANNEL_SECRET="test-secret"
+  $env:LINE_CHANNEL_ACCESS_TOKEN="test-token"
+  $env:LINE_DRY_RUN="1"
+  python -m uvicorn loinc_query.web.app:app --host 127.0.0.1 --port 8099 --reload
+  這樣 [DRY_RUN] reply ... 會直接印在你自己的終端機,送一次看一次。
+
+  ---

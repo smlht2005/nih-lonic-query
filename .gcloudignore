@@ -1,0 +1,11 @@
+# Cloud Run --source 部署時排除（注意：不可排除 data/loinc_mapping.json，映像檔需要）
+*.xlsx
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+tests/
+.git/
+.gitignore
+.env
