@@ -126,6 +126,8 @@ gcloud run deploy loinc-query-bot `
 4. 取得服務網址 `https://loinc-query-bot-xxxx.asia-east1.run.app`
 5. LINE Developers console → Messaging API → Webhook URL 填 `.../callback`、
    開啟「Use webhook」、關閉自動回覆 → 按 **Verify**
+   （建立 channel、取得憑證、注入 Secret Manager 的完整步驟見
+   [`docs/line-messaging-api-setup.md`](docs/line-messaging-api-setup.md)）
 
 > Channel Secret / Access Token 來自 LINE Developers 的 Messaging API channel。
 > Cloud Run scale-to-zero，冷啟動會載入 JSON（資料小，毫秒級）。
